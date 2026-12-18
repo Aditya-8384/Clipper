@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClipForge — AI Video Clipper</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141c30;--line:#27334c;--muted:#9aa8c2;--accent:#8b7cff;--green:#48d6a0}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0,#1c2450 0,transparent 35%),var(--bg);color:#f4f6ff;font:15px system-ui, sans-serif}
+main{max-width:980px;margin:auto;padding:28px 18px 60px}.brand{display:flex;align-items:center;gap:12px}.logo{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,#8b7cff,#42d9bd);display:grid;place-items:center;font-size:23px}
+h1{font-size:25px;margin:0}header p{color:var(--muted);margin:7px 0 25px}.tag{display:inline-block;border:1px solid #315b55;color:#7de4bd;border-radius:99px;padding:4px 10px;font-size:12px;margin-top:10px}
+.panel{background:rgba(20,28,48,.94);border:1px solid var(--line);border-radius:18px;padding:20px;margin:16px 0;box-shadow:0 12px 40px #0003}
+h2{font-size:17px;margin:0 0 15px}.drop{border:1px dashed #596788;border-radius:14px;padding:26px;text-align:center;background:#10182a}
+input,select,button{font:inherit}input[type=file]{max-width:100%;color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+label{display:block;color:var(--muted);font-size:13px}select{width:100%;margin-top:7px;background:#0d1527;color:white;border:1px solid var(--line);padding:11px;border-radius:10px}
+.check{display:flex;align-items:center;gap:9px;margin-top:17px;color:#dce4f5}.btn{border:0;border-radius:11px;background:linear-gradient(110deg,#8b7cff,#5d9cff);color:white;padding:13px 18px;font-weight:700;cursor:pointer;width:100%;margin-top:18px}.btn:disabled{opacity:.45;cursor:wait}
+.muted{color:var(--muted);font-size:13px}.status{margin-top:15px;color:#b8c6e2}.bar{height:8px;background:#27334c;border-radius:20px;overflow:hidden;margin-top:9px}.bar span{display:block;height:100%;width:0;background:linear-gradient(90deg,#8b7cff,#48d6a0);transition:width .3s}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.clip{border:1px solid var(--line);border-radius:13px;padding:14px;background:#10182a}.clip strong{display:block;margin-bottom:6px}.clip a{display:inline-block;color:#a99eff;margin-top:10px;text-decoration:none;font-weight:700}
+.health{font-size:12px;color:var(--muted);margin-top:18px}.good{color:var(--green)}.bad{color:#ff9d9d}
+@media(max-width:620px){main{padding:20px 13px}.grid{grid-template-columns:1fr}.panel{padding:15px}h1{font-size:22px}}
+</style></head><body><main>
+<header><div class="brand"><div class="logo">✂</div><div><h1>ClipForge</h1><div class="muted">Your local AI video clipping studio</div></div></div>
+<div class="tag">FREE • LOCAL PROCESSING • NO WATERMARK</div><p>Turn long videos into vertical short clips. Your media stays on your own machine.</p></header>
+<section class="panel"><h2>1. Upload your video</h2><div class="drop"><input id="video" type="file" accept="video/*"><p class="muted">MP4, MOV, MKV, WebM · Maximum 2 GB</p></div>
+<div class="grid"><label>Clip length<select id="length"><option value="30">30 seconds</option><option value="45" selected>45 seconds</option><option value="60">60 seconds</option><option value="90">90 seconds</option><option value="120">2 minutes</option></select></label>
+<label>Number of clips<select id="count"><option>3</option><option selected>5</option><option>8</option><option>10</option><option>15</option><option>20</option></select></label>
+<label>Video format<select id="aspect"><option value="9:16" selected>Vertical 9:16</option><option value="original">Keep original ratio</option></select></label></div>
+<label class="check"><input type="checkbox" id="ai"> Use local AI transcription to rank speech-rich moments (requires optional Faster-Whisper installation)</label>
+<button class="btn" id="go">Generate my clips</button><div id="status" class="status"></div><div class="bar"><span id="progress"></span></div>
+</section>
+<section class="panel"><h2>2. Your generated clips</h2><div id="results" class="muted">Your clips will appear here when processing finishes.</div></section>
+<div id="health" class="health">Checking system requirements…</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);let timer=null;
+async function health(){try{let r=await fetch('/api/health'),d=await r.json();$('health').innerHTML=`FFmpeg: <b class="${d.ffmpeg?'good':'bad'}">${d.ffmpeg?'ready':'missing'}</b> · FFprobe: <b class="${d.ffprobe?'good':'bad'}">${d.ffprobe?'ready':'missing'}</b> · Local Whisper: <b>${d.faster_whisper?'installed':'not installed'}</b>`}catch(e){$('health').textContent='Cannot reach backend.'}}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function poll(id){try{let r=await fetch('/api/jobs/'+id),j=await r.json();$('progress').style.width=(j.progress||0)+'%';$('status').textContent=j.status==='processing'?`Processing… ${j.progress||0}%`:j.status;
+if(j.status==='completed'){clearInterval(timer);$('status').textContent=`Done — ${j.clips_count||'Your'} clips are ready.`;showClips(id)}
+if(j.status==='error'){clearInterval(timer);$('status').textContent='Error: '+j.error;$('go').disabled=false}
+}catch(e){clearInterval(timer);$('status').textContent='Could not check job status.';$('go').disabled=false}}
+async function showClips(id){let r=await fetch(`/api/jobs/${id}/clips`),clips=await r.json();$('results').innerHTML=`<p><a class="cliplink" style="color:#a99eff" href="/api/jobs/${id}/download-all">⬇ Download all clips (ZIP)</a></p><div class="cards">${clips.map((c,i)=>`<div class="clip"><strong>Clip ${i+1} · ${esc(c.name)}</strong><div class="muted">${c.start}s – ${c.end}s</div>${c.transcript?`<p class="muted">${esc(c.transcript.slice(0,180))}</p>`:''}<a href="${c.download}">⬇ Download MP4</a></div>`).join('')}</div>`;$('go').disabled=false}
+$('go').onclick=async()=>{let file=$('video').files[0];if(!file){alert('Please choose a video first.');return}
+$('go').disabled=true;$('results').textContent='Processing your video…';$('progress').style.width='0%';$('status').textContent='Uploading…';
+let f=new FormData();f.append('video',file);f.append('clip_length',$('length').value);f.append('max_clips',$('count').value);f.append('aspect',$('aspect').value);f.append('transcribe_audio',$('ai').checked?'true':'false');
+try{let r=await fetch('/api/jobs',{method:'POST',body:f}),d=await r.json();if(!r.ok)throw Error(d.detail||'Upload failed');$('status').textContent='Job queued…';timer=setInterval(()=>poll(d.job_id),1500);poll(d.job_id)}catch(e){$('status').textContent='Error: '+e.message;$('go').disabled=false}};
+health();
+</script></body></html>
